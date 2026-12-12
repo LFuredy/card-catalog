@@ -1,0 +1,40 @@
+/*
+  THEME: change the whole look of the app here.
+  The collector picks the real colors. These are neutral placeholders.
+*/
+:root {
+  --app-name: "Card Catalog";
+
+  --color-bg: #f3f5f8;
+  --color-surface: #ffffff;
+  --color-surface-2: #e9edf3;
+  --color-text: #17212e;
+  --color-muted: #5b6878;
+  --color-border: #d6dde6;
+  --color-primary: #1f3a5f;      /* main buttons, header */
+  --color-primary-text: #ffffff;
+  --color-accent: #f4b942;       /* favorites, highlights */
+  --color-danger: #b3261e;
+  --color-ok: #1e7a46;
+  --color-warn-bg: #fff4d6;
+  --color-warn-text: #6b4b00;
+
+  --radius: 14px;
+  --radius-small: 8px;
+  --tap: 48px;                   /* minimum touch target */
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #0f141b;
+    --color-surface: #18202b;
+    --color-surface-2: #222c39;
+    --color-text: #e8edf3;
+    --color-muted: #9aa7b6;
+    --color-border: #2e3a49;
+    --color-primary: #4f7fbf;
+    --color-warn-bg: #3a2f10;
+    --color-warn-text: #f2d48a;
+  }
+}
