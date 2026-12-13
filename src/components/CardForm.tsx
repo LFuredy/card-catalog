@@ -38,7 +38,6 @@ function PhotoPicker({
         <input
           type="file"
           accept="image/*"
-          capture="environment"
           hidden
           onChange={(e) => onPick(e.target.files?.[0] ?? null)}
         />
@@ -192,7 +191,7 @@ export function CardForm({
     <div>
       {!existing && (
         <div className="notice">
-          Take a photo of the front, then the back. The details are read from the photos automatically. Anything that
+          Take a photo of the front, then the back, or pick photos you already have. The details are read from the photos automatically. Anything that
           can&apos;t be read is left blank, and you can fill it in now or later.
         </div>
       )}

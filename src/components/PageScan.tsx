@@ -40,7 +40,7 @@ function PhotoButton({ label, file, onPick }: { label: string; file: Blob | null
       </div>
       <label className="btn block">
         📷 {file ? "Retake" : label}
-        <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => onPick(e.target.files?.[0] ?? null)} />
+        <input type="file" accept="image/*" hidden onChange={(e) => onPick(e.target.files?.[0] ?? null)} />
       </label>
     </div>
   );
@@ -240,7 +240,7 @@ export function PageScan({
         <div className="card">
           <h3>Take the photos</h3>
           <p className="muted small">
-            Lay the page flat and fill the photo with just the page, straight on, with no glare. A photo of the back
+            Lay the page flat and fill the photo with just the page, straight on, with no glare. You can take new photos or pick ones from Photos. A photo of the back
             side (the card backs) is optional but helps read years and card numbers.
           </p>
           <div className="photo-pick">
