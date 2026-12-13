@@ -12,8 +12,11 @@ Name, logo and colors are placeholders; change the whole look in `src/app/theme.
 - Backup (JSON with photos), restore, and CSV export. Nothing is hard-deleted.
 - Installable on iPad/iPhone via Safari > Share > Add to Home Screen; opens offline once loaded.
 
+- Add cards from photos: one card (front/back) or a whole binder page (split into pockets).
+  Details are read by Claude vision on the server (`/api/recognize`); anything not readable is left blank
+  and flagged "Needs details" so it can be filled in later.
+
 ## Not built yet
-- Automatic card recognition (CardSight AI / Claude vision) and binder-page scanning.
 - Accounts and cloud sync (Supabase). **All data lives in the browser on one device for now**, so make backups from the More tab.
 - Prices. None are shown until there is a real, named source.
 
@@ -25,4 +28,6 @@ npm run build && npm start
 ```
 
 ## Deploy
-Import the repo in Vercel (framework: Next.js, no settings or env vars needed). Open the Vercel URL in Safari on the iPad and use Add to Home Screen.
+Import the repo in Vercel (framework: Next.js). To switch on reading cards from photos, add the
+environment variable `ANTHROPIC_API_KEY` (from console.anthropic.com) in Vercel > Settings > Environment Variables,
+then redeploy. Without it the app still works; details are typed by hand. Open the Vercel URL in Safari on the iPad and use Add to Home Screen.
