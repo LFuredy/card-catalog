@@ -35,7 +35,6 @@ function PhotoPicker({
         <input
           type="file"
           accept="image/*"
-          capture="environment"
           hidden
           onChange={(e) => onPick(e.target.files?.[0] ?? null)}
         />
@@ -157,6 +156,7 @@ export function CardForm({
 
       <div className="card">
         <h3>Photos</h3>
+        <p className="muted small">Take a new photo, or pick one you already have from Photos.</p>
         <div className="photo-pick">
           <PhotoPicker label="Front" file={front} existingId={existing?.frontImageId} onPick={setFront} />
           <PhotoPicker label="Back" file={back} existingId={existing?.backImageId} onPick={setBack} />
