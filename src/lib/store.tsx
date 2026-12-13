@@ -12,6 +12,16 @@ export type OwnedInput = Pick<
 > &
   Partial<Pick<OwnedCard, "isSlabbed" | "certNumber" | "subgrades" | "popCount">>;
 export type Location = { containerId: string; page: number; slot: number };
+export interface SaveArgs {
+  ownedId?: string;
+  identity: IdentityInput;
+  owned: OwnedInput;
+  location?: Location | null;
+  front?: Blob | null;
+  back?: Blob | null;
+  /** "claude" when details were read from photos. */
+  source?: CardIdentity["idSource"];
+}
 
 interface StoreValue {
   ready: boolean;
@@ -22,14 +32,9 @@ interface StoreValue {
   persisted: boolean | null;
   createContainer: (c: Pick<StorageContainer, "name" | "pageCount" | "pocketsPerPage" | "color" | "kind">) => Promise<StorageContainer>;
   updateContainer: (c: StorageContainer) => Promise<void>;
-  saveCard: (args: {
-    ownedId?: string;
-    identity: IdentityInput;
-    owned: OwnedInput;
-    location?: Location | null;
-    front?: Blob | null;
-    back?: Blob | null;
-  }) => Promise<OwnedCard>;
+  saveCard: (args: SaveArgs) => Promise<OwnedCard>;
+  /** Save several cards at once (all or nothing), e.g. a whole binder page. */
+  saveCards: (items: SaveArgs[]) => Promise<OwnedCard[]>;
   moveCard: (ownedId: string, to: Location | null) => Promise<void>;
   removeCard: (ownedId: string) => Promise<void>;
   cardAt: (loc: Location) => OwnedCard | undefined;
@@ -52,6 +57,10 @@ export function useStore(): StoreValue {
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 const identityKey = (i: IdentityInput) =>
   [i.sport, i.year, i.manufacturer, i.setName, i.cardNumber, i.playerName, i.parallel].map(norm).join("|");
+
+/** Enough is known to say two entries are the very same card. */
+const isSpecific = (i: IdentityInput) =>
+  !!(i.playerName.trim() && i.year.trim() && i.cardNumber.trim() && (i.manufacturer.trim() || i.setName.trim()));
 
 const locKey = (l: Location) => `${l.containerId}:${l.page}:${l.slot}`;
 
@@ -150,20 +159,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return { id: newId(), full: p.full, thumb: p.thumb, width: p.width, height: p.height, createdAt: now() };
   };
 
-  const saveCard: StoreValue["saveCard"] = async ({ ownedId, identity, owned: o, location, front, back }) => {
+  // Builds the records for one card. `ctx` carries identities/locations already used in
+  // the same batch, so a whole binder page can be saved in one go.
+  const prepareCard = async (
+    { ownedId, identity, owned: o, location, front, back, source }: SaveArgs,
+    ctx: { identities: Map<string, CardIdentity>; taken: Map<string, string> },
+  ) => {
     const existing = ownedId ? allOwned.find((x) => x.id === ownedId) : undefined;
     const newLoc = location === undefined ? existing?.location : (location ?? undefined);
-    assertFree(newLoc, ownedId);
+    if (newLoc) {
+      const there = ctx.taken.get(locKey(newLoc));
+      if (there && there !== ownedId) throw new Error("That pocket already has a card in it. Move that card first.");
+    }
 
     // Reuse a matching identity (exact same card design), so duplicates are counted.
+    // Only when enough is known to be sure it's the same card; partial readings stay separate.
     const key = identityKey(identity);
-    let ident = [...identities.values()].find((i) => identityKey(i) === key);
-    const oldIdent = existing ? identities.get(existing.identityId) : undefined;
+    let ident = isSpecific(identity) ? [...ctx.identities.values()].find((i) => identityKey(i) === key) : undefined;
+    const oldIdent = existing ? ctx.identities.get(existing.identityId) : undefined;
     if (!ident && oldIdent && copiesOf(oldIdent.id).length <= 1) {
       // Only this copy uses the old identity: correct it in place.
-      ident = { ...oldIdent, ...identity };
+      ident = { ...oldIdent, ...identity, idSource: source ?? oldIdent.idSource };
     }
-    if (!ident) ident = { ...identity, id: newId(), idSource: "manual", createdAt: now() };
+    if (!ident) ident = { ...identity, id: newId(), idSource: source ?? "manual", createdAt: now() };
     else
       ident = {
         ...ident,
@@ -176,6 +194,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         isRpa: identity.isRpa,
         isInsert: identity.isInsert,
       };
+    ctx.identities.set(ident.id, ident);
 
     const images: StoredImage[] = [];
     let frontImageId = existing?.frontImageId;
@@ -204,16 +223,38 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       catalogedAt: existing?.catalogedAt ?? t,
       updatedAt: t,
     };
-    await putMany({
-      identities: [ident],
-      owned: [rec],
-      images,
-      activity: [log(existing ? "edited" : "added", rec.id, newLoc ? { location: newLoc } : undefined)],
-    });
-    setIdentities((m) => new Map(m).set(ident!.id, ident!));
-    setAllOwned((all) => (existing ? all.map((x) => (x.id === rec.id ? rec : x)) : [...all, rec]));
-    return rec;
+    if (existing?.location) ctx.taken.delete(locKey(existing.location));
+    if (newLoc) ctx.taken.set(locKey(newLoc), rec.id);
+    const entry = log(existing ? "edited" : "added", rec.id, newLoc ? { location: newLoc, source: source ?? "manual" } : { source: source ?? "manual" });
+    return { ident, rec, images, entry, isNew: !existing };
   };
+
+  const saveCards: StoreValue["saveCards"] = async (items) => {
+    const ctx = {
+      identities: new Map(identities),
+      taken: new Map([...byLocation.entries()].map(([k, v]) => [k, v.id])),
+    };
+    const prepared: Awaited<ReturnType<typeof prepareCard>>[] = [];
+    for (const item of items) prepared.push(await prepareCard(item, ctx));
+    await putMany({
+      identities: [...new Map(prepared.map((p) => [p.ident.id, p.ident])).values()],
+      owned: prepared.map((p) => p.rec),
+      images: prepared.flatMap((p) => p.images),
+      activity: prepared.map((p) => p.entry),
+    });
+    setIdentities((m) => {
+      const next = new Map(m);
+      for (const p of prepared) next.set(p.ident.id, p.ident);
+      return next;
+    });
+    setAllOwned((all) => {
+      const updated = new Map(prepared.map((p) => [p.rec.id, p.rec]));
+      return [...all.map((x) => updated.get(x.id) ?? x), ...prepared.filter((p) => p.isNew).map((p) => p.rec)];
+    });
+    return prepared.map((p) => p.rec);
+  };
+
+  const saveCard: StoreValue["saveCard"] = async (args) => (await saveCards([args]))[0];
 
   const moveCard: StoreValue["moveCard"] = async (ownedId, to) => {
     const card = allOwned.find((x) => x.id === ownedId);
@@ -261,6 +302,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     createContainer,
     updateContainer,
     saveCard,
+    saveCards,
     moveCard,
     removeCard,
     cardAt,

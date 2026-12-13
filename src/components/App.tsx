@@ -5,6 +5,8 @@ import { StoreProvider, useStore, type Location } from "@/lib/store";
 import { buildBackup, buildCsv, restoreBackup, saveFile } from "@/lib/export";
 import { CARD_TYPES, SPORTS, SUBGRADE_KEYS, type OwnedCard, type StorageContainer } from "@/lib/types";
 import { CardForm } from "./CardForm";
+import { PageScan } from "./PageScan";
+import { filledCount, pageColumns } from "@/lib/recognition";
 import { binderTheme, binderThemeStyle } from "@/lib/binderTheme";
 import { Market } from "./Market";
 import { VenueScene } from "./VenueScene";
@@ -19,8 +21,9 @@ type View =
   | { kind: "binder"; id: string; page: number }
   | { kind: "newBinder" }
   | { kind: "card"; id: string }
-  | { kind: "market" }
   | { kind: "edit"; id?: string; preset?: Location }
+  | { kind: "scanPage"; preset?: { containerId: string; page: number } }
+  | { kind: "market" }
   | { kind: "showcase" }
   | { kind: "venues" }
   | { kind: "lineup" };
@@ -75,8 +78,15 @@ function Shell() {
     if (view.tab === "home") body = <Home push={push} goTab={goTab} venue={venue} />;
     if (view.tab === "collection") { title = "My Collection"; body = <Collection push={push} />; }
     if (view.tab === "add") {
-      title = "Add a Card";
-      body = <CardForm onDone={(id) => setStack([{ kind: "tab", tab: "collection" }, { kind: "card", id }])} onCancel={() => goTab("home")} />;
+      title = "Add Cards";
+      body = (
+        <AddCards
+          onCardDone={(id) => setStack([{ kind: "tab", tab: "collection" }, { kind: "card", id }])}
+          onPageDone={(loc) => setStack([{ kind: "tab", tab: "binders" }, { kind: "binder", id: loc.containerId, page: loc.page }])}
+          onCancel={() => goTab("home")}
+          onNewBinder={() => push({ kind: "newBinder" })}
+        />
+      );
     }
     if (view.tab === "binders") { title = "My Binders"; body = <Binders push={push} />; }
     if (view.tab === "more") { title = "More"; body = <More />; }
@@ -90,6 +100,16 @@ function Shell() {
   } else if (view.kind === "card") {
     title = "Card";
     body = <CardDetail id={view.id} push={push} back={back} />;
+  } else if (view.kind === "scanPage") {
+    title = "Add a Binder Page";
+    body = (
+      <PageScan
+        preset={view.preset}
+        onDone={(loc) => replace({ kind: "binder", id: loc.containerId, page: loc.page })}
+        onCancel={back}
+        onNewBinder={() => push({ kind: "newBinder" })}
+      />
+    );
   } else if (view.kind === "market") {
     title = "The Market";
     body = <Market />;
@@ -137,6 +157,42 @@ function Shell() {
           </button>
         ))}
       </nav>
+    </div>
+  );
+}
+
+function AddCards({
+  onCardDone,
+  onPageDone,
+  onCancel,
+  onNewBinder,
+}: {
+  onCardDone: (id: string) => void;
+  onPageDone: (loc: { containerId: string; page: number }) => void;
+  onCancel: () => void;
+  onNewBinder: () => void;
+}) {
+  const [mode, setMode] = useState<"choose" | "card" | "page">("choose");
+  if (mode === "card") return <CardForm onDone={onCardDone} onCancel={() => setMode("choose")} />;
+  if (mode === "page") return <PageScan onDone={onPageDone} onCancel={() => setMode("choose")} onNewBinder={onNewBinder} />;
+  return (
+    <div>
+      <p className="muted">Take photos and the details are read for you. Anything that can&apos;t be read is left blank to fill in later.</p>
+      <button className="choice" onClick={() => setMode("card")}>
+        <span className="ico">🃏</span>
+        <span>
+          <b>One card</b>
+          <span className="muted small">Front and back photos, for the most detail.</span>
+        </span>
+      </button>
+      <button className="choice" onClick={() => setMode("page")}>
+        <span className="ico">📒</span>
+        <span>
+          <b>A whole binder page</b>
+          <span className="muted small">One photo of a 9- or 12-pocket page. Every card goes into its pocket.</span>
+        </span>
+      </button>
+      <button className="btn" onClick={onCancel}>Cancel</button>
     </div>
   );
 }
@@ -430,7 +486,7 @@ function Collection({ push }: { push: (v: View) => void }) {
   const { owned, identities, containers } = useStore();
   const [q, setQ] = useState("");
   const [sport, setSport] = useState<string>("all");
-  const [only, setOnly] = useState<"all" | "fav" | "trade" | "dupes" | "nowhere">("all");
+  const [only, setOnly] = useState<"all" | "fav" | "trade" | "dupes" | "nowhere" | "needs">("all");
   const [sort, setSort] = useState<Sort>("recent");
 
   const counts = useMemo(() => {
@@ -449,6 +505,7 @@ function Collection({ push }: { push: (v: View) => void }) {
       if (only === "trade" && !o.forTrade) return false;
       if (only === "dupes" && (counts.get(o.identityId) ?? 0) < 2) return false;
       if (only === "nowhere" && o.location) return false;
+      if (only === "needs" && i && filledCount(i) >= 4) return false;
       if (words.length) {
         const hay = [i?.playerName, i?.team, i?.year, i?.manufacturer, i?.setName, i?.cardNumber, i?.parallel, o.notes, o.location && cname.get(o.location.containerId)]
           .join(" ")
@@ -480,7 +537,7 @@ function Collection({ push }: { push: (v: View) => void }) {
         ))}
       </div>
       <div className="chips">
-        {([["all", "Everything"], ["fav", "★ Favorites"], ["trade", "For trade"], ["dupes", "Duplicates"], ["nowhere", "Not in a binder"]] as const).map(([v, l]) => (
+        {([["all", "Everything"], ["fav", "★ Favorites"], ["trade", "For trade"], ["dupes", "Duplicates"], ["nowhere", "Not in a binder"], ["needs", "Needs details"]] as const).map(([v, l]) => (
           <button key={v} className={`chip ${only === v ? "on" : ""}`} onClick={() => setOnly(v)}>{l}</button>
         ))}
       </div>
@@ -567,7 +624,7 @@ function NewBinder({ onDone, onCancel }: { onDone: (c: StorageContainer) => void
 function BinderView({ container, page, setPage, push }: { container: StorageContainer; page: number; setPage: (p: number) => void; push: (v: View) => void }) {
   const { cardAt, identities, updateContainer } = useStore();
   const [pickColor, setPickColor] = useState(false);
-  const cols = container.pocketsPerPage === 4 ? 2 : container.pocketsPerPage === 9 ? 3 : container.pocketsPerPage === 12 ? 3 : 3;
+  const cols = pageColumns(container.pocketsPerPage);
   return (
     <div>
       <div className="pager">
@@ -592,8 +649,9 @@ function BinderView({ container, page, setPage, push }: { container: StorageCont
           );
         })}
       </div>
-      <p className="muted small" style={{ textAlign: "center" }}>Tap an empty pocket to add a card there.</p>
+      <p className="muted small" style={{ textAlign: "center" }}>Tap an empty pocket to add a card there, or scan the whole page at once.</p>
       <div className="row" style={{ justifyContent: "center" }}>
+        <button className="btn primary" onClick={() => push({ kind: "scanPage", preset: { containerId: container.id, page } })}>📷 Scan this page</button>
         <button className="btn" onClick={() => updateContainer({ ...container, pageCount: container.pageCount + 1 })}>+ Add a page</button>
         <button className="btn" onClick={() => setPickColor(!pickColor)}>🎨 Binder color</button>
       </div>
@@ -642,7 +700,11 @@ function CardDetail({ id, push, back }: { id: string; push: (v: View) => void; b
           {card.isSlabbed && <span className="pill">Slabbed</span>}
           {card.forTrade && <span className="pill">For trade</span>}
           {i?.idSource === "manual" && <span className="pill">Typed in by hand</span>}
+          {i?.idSource === "claude" && <span className="pill">✨ Read from photo</span>}
         </p>
+        {i && filledCount(i) < 4 && (
+          <div className="notice">Some details are still blank. Tap <b>Edit</b> to fill them in, or to read them from a back photo.</div>
+        )}
         <div className="card">
           <h3>📍 Where it is</h3>
           {c ? (
@@ -784,8 +846,8 @@ function More() {
       <div className="card">
         <h3>About this version</h3>
         <ul className="small">
-          <li>Cards and photos are stored on this device only. Nothing is uploaded anywhere.</li>
-          <li>Card details are typed in by hand. Automatic recognition comes next.</li>
+          <li>Cards and photos are stored on this device only.</li>
+          <li>When you add cards from photos, the photos are sent to Claude (by Anthropic) only to read the card details. Only details that can actually be read are saved.</li>
           <li>No prices are shown. We only add values from a real, named source.</li>
           <li>Storage on this device: {store.persisted ? "protected" : "may be cleared by Safari if unused for a long time, so keep backups"}.</li>
         </ul>

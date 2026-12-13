@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { get } from "@/lib/db";
+import { readSingleCard, readingToIdentity } from "@/lib/reader";
+import type { CardReading } from "@/lib/recognition";
 import { useStore, type IdentityInput, type Location, type OwnedInput } from "@/lib/store";
 import { CARD_TYPES, GRADERS, GRADE_SUGGESTIONS, SPORTS, SUBGRADE_KEYS, type Sport, type Subgrades } from "@/lib/types";
 import { CardImage } from "./ui";
@@ -59,7 +62,7 @@ export function CardForm({
   const ident = existing ? store.identities.get(existing.identityId) : undefined;
 
   const [identity, setIdentity] = useState<IdentityInput>({
-    sport: ident?.sport ?? "baseball",
+    sport: ident?.sport ?? "",
     year: ident?.year ?? "",
     manufacturer: ident?.manufacturer ?? "",
     setName: ident?.setName ?? "",
@@ -98,6 +101,9 @@ export function CardForm({
   const [back, setBack] = useState<Blob | null>(null);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
+  const [readMsg, setReadMsg] = useState<{ text: string; warn?: boolean } | null>(null);
+  const [usedReader, setUsedReader] = useState(false);
 
   const container = store.containers.find((c) => c.id === containerId);
   const setI = <K extends keyof IdentityInput>(k: K, v: IdentityInput[K]) => setIdentity((s) => ({ ...s, [k]: v }));
@@ -107,6 +113,57 @@ export function CardForm({
   const occupiedByOther = occupant && occupant.id !== ownedId;
 
   const canSave = identity.playerName.trim() !== "" || front !== null || !!existing?.frontImageId;
+  const hasFront = front !== null || !!existing?.frontImageId;
+
+  // Read details from the photos. Only fills boxes that are still blank, so nothing typed is lost.
+  async function readPhotos(f = front, b = back) {
+    setReading(true);
+    setReadMsg(null);
+    try {
+      const frontBlob = f ?? (existing?.frontImageId ? (await get("images", existing.frontImageId))?.full : undefined);
+      const backBlob = b ?? (existing?.backImageId ? (await get("images", existing.backImageId))?.full : undefined);
+      if (!frontBlob) return;
+      const res = await readSingleCard(frontBlob, backBlob);
+      if (!res.isCard) {
+        setReadMsg({ text: "That photo doesn't look like a card. Try again with the card filling most of the photo.", warn: true });
+        return;
+      }
+      const c: CardReading = res.card;
+      const got = readingToIdentity(c);
+      const keys = ["playerName", "year", "manufacturer", "setName", "cardNumber", "team", "parallel", "sport"] as const;
+      const filled = keys.filter((k) => !String(identity[k]).trim() && String(got[k]).trim()).length;
+      setIdentity((cur) => {
+        const next = { ...cur };
+        for (const k of keys) if (!String(cur[k]).trim() && String(got[k]).trim()) next[k] = got[k] as never;
+        if (c.isRookie === true) next.isRookie = true;
+        if (c.isAutograph === true) next.isAutograph = true;
+        return next;
+      });
+      if (c.serialNumber) setOwned((o) => (o.serialNumber ? o : { ...o, serialNumber: c.serialNumber! }));
+      setUsedReader(true);
+      const missing = [!got.playerName && "player", !got.year && "year", !got.setName && !got.manufacturer && "set", !got.cardNumber && "card number"].filter(Boolean);
+      const parts = [
+        filled > 0 || c.serialNumber ? "Filled in what could be read from the photo. Please check it." : "Nothing new could be read from the photo.",
+        missing.length ? `Couldn't read: ${missing.join(", ")}.${!backBlob ? " A photo of the back usually helps." : ""}` : "",
+        c.note ? `(${c.note})` : "",
+        c.confidence === "low" ? "The reader wasn't very sure, so double-check these." : "",
+      ];
+      setReadMsg({ text: parts.filter(Boolean).join(" "), warn: c.confidence === "low" || filled === 0 });
+    } catch (e) {
+      setReadMsg({ text: e instanceof Error ? e.message : String(e), warn: true });
+    } finally {
+      setReading(false);
+    }
+  }
+
+  function pickFront(f: Blob | null) {
+    setFront(f);
+    if (f && !existing) void readPhotos(f, back);
+  }
+  function pickBack(b: Blob | null) {
+    setBack(b);
+    if (b && (front || existing?.frontImageId) && !existing) void readPhotos(front, b);
+  }
 
   async function save() {
     setSaving(true);
@@ -123,6 +180,7 @@ export function CardForm({
         location: container ? { containerId, page, slot } : null,
         front,
         back,
+        source: usedReader ? "claude" : undefined,
       });
       onDone(rec.id);
     } catch (e) {
@@ -149,8 +207,8 @@ export function CardForm({
     <div>
       {!existing && (
         <div className="notice">
-          Automatic card recognition is coming soon. For now, take a photo and type what you can read on the card.
-          Only the player name or a photo is required.
+          Take a photo of the front, then the back, or pick photos you already have. The details are read from the photos automatically. Anything that
+          can&apos;t be read is left blank, and you can fill it in now or later.
         </div>
       )}
 
@@ -158,9 +216,16 @@ export function CardForm({
         <h3>Photos</h3>
         <p className="muted small">Take a new photo, or pick one you already have from Photos.</p>
         <div className="photo-pick">
-          <PhotoPicker label="Front" file={front} existingId={existing?.frontImageId} onPick={setFront} />
-          <PhotoPicker label="Back" file={back} existingId={existing?.backImageId} onPick={setBack} />
+          <PhotoPicker label="Front" file={front} existingId={existing?.frontImageId} onPick={pickFront} />
+          <PhotoPicker label="Back" file={back} existingId={existing?.backImageId} onPick={pickBack} />
         </div>
+        {hasFront && (
+          <button className="btn" onClick={() => void readPhotos()} disabled={reading}>
+            {reading ? "Reading the card…" : "✨ Read details from photos"}
+          </button>
+        )}
+        {reading && <p className="muted small">This can take up to 30 seconds.</p>}
+        {readMsg && <p className={readMsg.warn ? "notice" : "muted"} style={{ marginTop: 10 }}>{readMsg.text}</p>}
       </div>
 
       <div className="card">
@@ -178,7 +243,8 @@ export function CardForm({
         </div>
         <label className="field">
           <span>Sport</span>
-          <select className="input" value={identity.sport} onChange={(e) => setI("sport", e.target.value as Sport)}>
+          <select className="input" value={identity.sport} onChange={(e) => setI("sport", e.target.value as Sport | "")}>
+            <option value="">Not sure yet</option>
             {SPORTS.map((s) => (
               <option key={s.value} value={s.value}>{s.label}</option>
             ))}

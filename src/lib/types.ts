@@ -5,7 +5,8 @@ export type Sport = "baseball" | "football" | "hockey" | "basketball" | "other";
 
 export interface CardIdentity {
   id: string;
-  sport: Sport;
+  /** "" when not known yet. */
+  sport: Sport | "";
   year: string;
   manufacturer: string;
   setName: string;
@@ -21,7 +22,7 @@ export interface CardIdentity {
   isShortPrint?: boolean;
   isRpa?: boolean;
   isInsert?: boolean;
-  /** Where the identity came from. Only "manual" exists until scanning is built. */
+  /** Where the identity came from: typed by hand, or read from photos. */
   idSource: "manual" | "cardsight" | "claude";
   createdAt: string;
 }
