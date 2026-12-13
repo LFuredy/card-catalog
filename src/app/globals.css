@@ -237,8 +237,8 @@ a.list-item { color: inherit; text-decoration: none; }
 .venue-sign-btn b { font-family: "Copperplate", "Rockwell", Georgia, serif; font-size: 20px; letter-spacing: .03em; }
 .venue-sign-btn small { flex-basis: 100%; font-size: 14px; opacity: .85; }
 @media (min-width: 700px) {
-  .venue-signs { grid-template-columns: 2fr 1fr 1fr; }
-  .venue-sign-btn.wide { grid-column: auto; }
+  .venue-signs { grid-template-columns: 1fr 1fr 1fr 1fr; }
+  .venue-sign-btn.wide { grid-column: span 2; }
 }
 
 /* Sections sitting on the grass */
@@ -265,3 +265,23 @@ a.list-item { color: inherit; text-decoration: none; }
 }
 @keyframes venue-snow { from { transform: translateY(0); } to { transform: translateY(180px); } }
 @media (prefers-reduced-motion: reduce) { .venue-weather i { animation: none; } }
+
+/* Dream Team: cards in their positions (see src/lib/lineup.ts) */
+.lineup-field { position: relative; width: 100%; max-width: 560px; margin: 0 auto 14px; border-radius: var(--radius); overflow: hidden; border: 4px solid var(--venue-trim, var(--color-border)); box-shadow: 0 8px 22px rgba(0,0,0,.25); }
+.lineup-drawing { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.lineup-slot { position: absolute; width: 17%; transform: translate(-50%, -50%); padding: 0; border: 0; background: none; cursor: pointer; display: flex; flex-direction: column; align-items: center; }
+.lineup-card { display: grid; place-items: center; width: 100%; aspect-ratio: 5 / 7; border-radius: 6px; overflow: hidden; border: 2px dashed rgba(255,255,255,.85); background: rgba(0,0,0,.18); color: #fff; font-size: 10px; text-align: center; }
+.lineup-hockey .lineup-card { border-color: rgba(30,50,80,.5); background: rgba(30,50,80,.08); color: #2a3a52; }
+.lineup-slot.filled .lineup-card { border: 2px solid #fff; background: #222; box-shadow: 0 4px 10px rgba(0,0,0,.45); }
+.lineup-slot.active .lineup-card { outline: 3px solid var(--color-accent); outline-offset: 1px; }
+.lineup-card img { width: 100%; height: 100%; object-fit: cover; }
+.lineup-plus { font-size: 26px; line-height: 1; font-weight: 300; }
+.lineup-tag { margin-top: -10px; background: var(--color-primary); color: var(--color-primary-text); border-radius: 6px; padding: 1px 6px; font-size: 11px; line-height: 1.3; max-width: 140%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 6px rgba(0,0,0,.35); position: relative; }
+.lineup-tag b { margin-right: 4px; }
+@media (min-width: 700px) { .lineup-tag { font-size: 13px; } }
+.lineup-picker { scroll-margin-top: 80px; }
+.lineup-choices { display: grid; gap: 0; }
+.lineup-choices .list-item { margin-bottom: 8px; }
+.lineup-choice-img { width: 40px; aspect-ratio: 5 / 7; border-radius: 4px; overflow: hidden; background: var(--color-surface-2); display: grid; place-items: center; font-size: 9px; color: var(--color-muted); flex: none; }
+.lineup-choice-img img { width: 100%; height: 100%; object-fit: cover; }
+.lineup-football .lineup-slot { width: 14%; }
