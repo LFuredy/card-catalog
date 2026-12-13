@@ -154,3 +154,114 @@ a.list-item { color: inherit; text-decoration: none; }
 .binder-themed .pocket.filled { border-color: var(--binder-color); }
 .binder-themed .pager span { font-weight: 600; }
 .binder-themed .card, .binder-themed .btn:not(.primary) { border-color: color-mix(in srgb, var(--binder-color) 35%, var(--color-border)); }
+
+/* ---------- Home screen fields (see src/lib/venues.ts and src/components/VenueScene.tsx) ---------- */
+.app { overflow-x: clip; }
+.app.venue-on {
+  background-color: var(--venue-ground-1);
+  background-image: repeating-linear-gradient(180deg, var(--venue-ground-1) 0 70px, var(--venue-ground-2) 70px 140px);
+}
+.app.venue-on.venue-baseball {
+  background-image:
+    repeating-linear-gradient(45deg, transparent 0 60px, rgba(255,255,255,.05) 60px 120px),
+    repeating-linear-gradient(-45deg, var(--venue-ground-1) 0 60px, var(--venue-ground-2) 60px 120px);
+}
+.app.venue-on.venue-football {
+  background-image:
+    repeating-linear-gradient(180deg, transparent 0 118px, color-mix(in srgb, var(--venue-line) 70%, transparent) 118px 121px),
+    repeating-linear-gradient(180deg, var(--venue-ground-1) 0 60px, var(--venue-ground-2) 60px 121px);
+}
+.app.venue-on .tabbar { border-top: 4px solid var(--venue-trim); }
+.app.venue-on .topbar { border-bottom: 3px solid var(--venue-trim); }
+
+.venue-home { position: relative; isolation: isolate; }
+.venue-scene {
+  position: absolute; z-index: -1; top: -16px; left: calc(50% - 50vw); width: 100vw;
+  height: clamp(360px, 62vw, 600px); display: block;
+}
+.venue-welcome { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.venue-sign {
+  background: var(--color-primary); color: var(--color-primary-text);
+  border: 3px solid var(--venue-trim); border-radius: 10px; padding: 6px 14px 8px; min-width: 0;
+  box-shadow: 0 6px 16px rgba(0,0,0,.35); max-width: 100%;
+}
+.venue-sign small { display: block; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; opacity: .85; }
+.venue-sign b { display: block; font-size: clamp(19px, 5.4vw, 30px); line-height: 1.1; font-family: "Copperplate", "Rockwell", Georgia, serif; letter-spacing: .02em; }
+.venue-switch { flex: none; background: rgba(0,0,0,.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+
+/* Top cards stand in front of the field instead of on a card mosaic */
+.venue-home .home-hero.style-fan { background: transparent; padding: 0; min-height: 0; overflow: visible; }
+.venue-home .home-hero.style-fan .hero-bg,
+.venue-home .home-hero.style-fan::before { display: none; }
+.venue-home .home-hero.style-wall { box-shadow: 0 0 0 4px var(--venue-trim), 0 10px 28px rgba(0,0,0,.45); }
+
+/* Stats as the scoreboard */
+.venue-home .stats.scoreboard {
+  background: var(--venue-board); border: 3px solid var(--venue-trim); border-radius: var(--radius);
+  padding: 10px; gap: 8px; grid-template-columns: repeat(4, 1fr); box-shadow: 0 8px 22px rgba(0,0,0,.4);
+}
+.venue-home .stats.scoreboard .stat {
+  background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.12); border-radius: 8px; padding: 8px 4px;
+  text-align: center; color: var(--venue-board-text); backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.venue-home .stats.scoreboard .stat b { font-family: ui-monospace, Menlo, monospace; font-size: 28px; font-variant-numeric: tabular-nums; }
+.venue-home .stats.scoreboard .stat .muted { color: rgba(255,255,255,.8); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+.venue-home .hero-actions .hero-btn, .venue-home .hero-empty { box-shadow: 0 4px 12px rgba(0,0,0,.3); }
+.venue-home .hero-actions .hero-btn { background: rgba(0,0,0,.55); }
+
+/* Card of the Day: the big video board */
+.cotd {
+  background: var(--venue-board); color: #fff; border-radius: var(--radius); margin-bottom: 16px; padding: 12px 14px 14px;
+  border: 4px solid var(--venue-trim); box-shadow: 0 10px 26px rgba(0,0,0,.45);
+}
+.cotd-label { font-family: "Copperplate", "Rockwell", Georgia, serif; font-weight: 700; font-size: 18px; letter-spacing: .06em; text-transform: uppercase; color: var(--venue-board-text); margin-bottom: 10px; }
+.cotd-body { display: grid; grid-template-columns: 120px 1fr; gap: 14px; align-items: start; }
+.cotd-card { aspect-ratio: 5 / 7; padding: 0; border: 3px solid #fff; border-radius: 10px; overflow: hidden; background: #222; display: grid; place-items: center; color: #aaa; font-size: 12px; cursor: pointer; transform: rotate(-3deg); box-shadow: 0 8px 18px rgba(0,0,0,.5); }
+.cotd-card img { width: 100%; height: 100%; object-fit: cover; }
+.cotd-name { display: block; font-size: 22px; line-height: 1.15; }
+.cotd-sub { color: rgba(255,255,255,.8); font-size: 14px; margin: 2px 0 8px; }
+.cotd-fact-label { font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--venue-board-text); margin-bottom: 4px; }
+.cotd-facts { margin: 0 0 10px; padding-left: 18px; list-style: disc; font-size: 15px; line-height: 1.4; }
+.cotd-facts li { margin-bottom: 4px; }
+@media (min-width: 700px) { .cotd-body { grid-template-columns: 170px 1fr; gap: 20px; } .cotd-name { font-size: 26px; } .cotd-facts { font-size: 17px; } }
+
+/* Big stadium-style signs instead of plain buttons */
+.venue-signs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+.venue-sign-btn {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 64px; padding: 10px 14px; text-align: left; cursor: pointer;
+  background: var(--color-primary); color: var(--color-primary-text); border: 3px solid var(--venue-trim); border-radius: 10px;
+  box-shadow: 0 6px 14px rgba(0,0,0,.3);
+}
+.venue-sign-btn.wide { grid-column: 1 / -1; }
+.venue-sign-btn .ico { font-size: 26px; line-height: 1; }
+.venue-sign-btn b { font-family: "Copperplate", "Rockwell", Georgia, serif; font-size: 20px; letter-spacing: .03em; }
+.venue-sign-btn small { flex-basis: 100%; font-size: 14px; opacity: .85; }
+@media (min-width: 700px) {
+  .venue-signs { grid-template-columns: 2fr 1fr 1fr; }
+  .venue-sign-btn.wide { grid-column: auto; }
+}
+
+/* Sections sitting on the grass */
+.venue-panel { background: rgba(8,14,10,.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-radius: var(--radius); padding: 12px; margin-bottom: 16px; }
+.venue-panel h2 { color: #fff; margin-top: 0; }
+.venue-home > .card { box-shadow: 0 6px 18px rgba(0,0,0,.3); }
+
+/* Field picker */
+.venue-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin: 12px 0; }
+.venue-option { padding: 0; text-align: left; border-radius: var(--radius); overflow: hidden; border: 3px solid var(--color-border); background: var(--color-surface); cursor: pointer; }
+.venue-option.on { border-color: var(--color-accent); box-shadow: 0 0 0 3px var(--color-accent); }
+.venue-thumb { display: block; width: 100%; aspect-ratio: 16 / 9; }
+.venue-option-meta { padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.venue-option-meta b { font-size: 18px; }
+.venue-option-meta span { font-size: 14px; color: var(--color-muted); }
+
+/* Falling snow: one moving layer the phone can slide around cheaply (no repainting the scene) */
+.venue-weather { position: absolute; z-index: -1; top: -16px; left: calc(50% - 50vw); width: 100vw; height: clamp(360px, 62vw, 600px); overflow: hidden; pointer-events: none; }
+.venue-weather i {
+  position: absolute; left: 0; right: 0; top: -180px; bottom: 0; will-change: transform;
+  background-image: radial-gradient(circle at 20px 30px, rgba(255,255,255,.9) 2px, transparent 3px), radial-gradient(circle at 55px 10px, rgba(255,255,255,.7) 1.5px, transparent 2.5px);
+  background-size: 60px 60px, 90px 90px;
+  animation: venue-snow 9s linear infinite;
+}
+@keyframes venue-snow { from { transform: translateY(0); } to { transform: translateY(180px); } }
+@media (prefers-reduced-motion: reduce) { .venue-weather i { animation: none; } }

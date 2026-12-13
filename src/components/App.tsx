@@ -7,6 +7,9 @@ import { CARD_TYPES, SPORTS, SUBGRADE_KEYS, type OwnedCard, type StorageContaine
 import { CardForm } from "./CardForm";
 import { binderTheme, binderThemeStyle } from "@/lib/binderTheme";
 import { Market } from "./Market";
+import { VenueScene } from "./VenueScene";
+import { DEFAULT_VENUE_ID, SPORT_ICON, VENUES, VENUE_KEY, venueById, venueStyle, type Venue } from "@/lib/venues";
+import { funFacts, pickCardOfTheDay, todayKey } from "@/lib/cardOfTheDay";
 import { CardImage, CardTile, cardSubtitle, cardTitle } from "./ui";
 
 type Tab = "home" | "collection" | "add" | "binders" | "more";
@@ -17,7 +20,8 @@ type View =
   | { kind: "card"; id: string }
   | { kind: "market" }
   | { kind: "edit"; id?: string; preset?: Location }
-  | { kind: "showcase" };
+  | { kind: "showcase" }
+  | { kind: "venues" };
 
 export default function App() {
   return (
@@ -36,6 +40,17 @@ function Shell() {
   const back = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
   const replace = (v: View) => setStack((s) => [...s.slice(0, -1), v]);
   const goTab = (t: Tab) => setStack([{ kind: "tab", tab: t }]);
+  const [venueId, setVenueId] = useState(DEFAULT_VENUE_ID);
+  useEffect(() => {
+    const saved = localStorage.getItem(VENUE_KEY);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read saved field once on mount
+    if (saved) setVenueId(venueById(saved).id);
+  }, []);
+  const venue = venueById(venueId);
+  const pickVenue = (id: string) => {
+    setVenueId(id);
+    localStorage.setItem(VENUE_KEY, id);
+  };
 
   useEffect(() => {
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
@@ -55,7 +70,7 @@ function Shell() {
   } else if (!store.ready) {
     body = <p className="muted">Loading…</p>;
   } else if (view.kind === "tab") {
-    if (view.tab === "home") body = <Home push={push} goTab={goTab} />;
+    if (view.tab === "home") body = <Home push={push} goTab={goTab} venue={venue} />;
     if (view.tab === "collection") { title = "My Collection"; body = <Collection push={push} />; }
     if (view.tab === "add") {
       title = "Add a Card";
@@ -79,6 +94,9 @@ function Shell() {
   } else if (view.kind === "showcase") {
     title = "Pick Top Cards";
     body = <ShowcasePicker onDone={back} />;
+  } else if (view.kind === "venues") {
+    title = "Pick Your Field";
+    body = <VenuePicker current={venue.id} onPick={(id) => { pickVenue(id); back(); }} />;
   } else if (view.kind === "edit") {
     title = view.id ? "Edit Card" : "Add a Card";
     body = <CardForm ownedId={view.id} presetLocation={view.preset} onDone={(id) => (view.id ? back() : replace({ kind: "card", id }))} onCancel={back} />;
@@ -88,12 +106,16 @@ function Shell() {
   const binderView = [...stack].reverse().find((v) => v.kind === "binder") as { id: string } | undefined;
   const themeBinder = binderView && store.containers.find((c) => c.id === binderView.id);
   const theme = themeBinder ? binderTheme(themeBinder) : undefined;
+  const onHome = view.kind === "tab" && view.tab === "home" && store.ready && !store.error;
 
   return (
-    <div className={`app ${theme ? "binder-themed" : ""}`} style={theme ? binderThemeStyle(theme) : undefined}>
+    <div
+      className={`app venue-${venue.sport} ${onHome ? "venue-on" : ""} ${theme ? "binder-themed" : ""}`}
+      style={{ ...venueStyle(venue), ...(theme ? binderThemeStyle(theme) : {}) }}
+    >
       <header className="topbar">
         {stack.length > 1 && <button onClick={back} aria-label="Back">‹ Back</button>}
-        <h1>{title}</h1>
+        <h1>{onHome ? `${SPORT_ICON[venue.sport]} ${title}` : title}</h1>
       </header>
       <main className="content">{body}</main>
       <nav className="tabbar">
@@ -114,14 +136,35 @@ function Shell() {
   );
 }
 
-function Home({ push, goTab }: { push: (v: View) => void; goTab: (t: Tab) => void }) {
+function Home({ push, goTab, venue }: { push: (v: View) => void; goTab: (t: Tab) => void; venue: Venue }) {
   const { owned, containers, identities, persisted } = useStore();
   const favorites = owned.filter((o) => o.isFavorite);
   const recent = [...owned].sort((a, b) => b.catalogedAt.localeCompare(a.catalogedAt)).slice(0, 6);
   const players = new Set(owned.map((o) => identities.get(o.identityId)?.playerName.toLowerCase()).filter(Boolean));
   const standalone = useStandalone();
   return (
-    <div>
+    <div className="venue-home">
+      <VenueScene venue={venue} className="venue-scene" />
+      {venue.weather === "snow" && <div className="venue-weather" aria-hidden><i /></div>}
+      <div className="venue-welcome">
+        <div className="venue-sign">
+          <small>Welcome to</small>
+          <b>{venue.name}</b>
+        </div>
+        <button className="hero-btn venue-switch" onClick={() => push({ kind: "venues" })}>🏟️ Change field</button>
+      </div>
+      <HomeHero
+        onPick={() => push({ kind: "showcase" })}
+        onOpen={(id) => push({ kind: "card", id })}
+        stats={
+          <div className="stats scoreboard">
+            <div className="stat"><b>{owned.length}</b><span className="muted">cards</span></div>
+            <div className="stat"><b>{players.size}</b><span className="muted">players</span></div>
+            <div className="stat"><b>{containers.length}</b><span className="muted">binders</span></div>
+            <div className="stat"><b>{favorites.length}</b><span className="muted">favorites</span></div>
+          </div>
+        }
+      />
       {!standalone && (
         <div className="notice">
           Tip: tap the Share button in Safari, then <b>Add to Home Screen</b>, so this works like an app.
@@ -130,19 +173,14 @@ function Home({ push, goTab }: { push: (v: View) => void; goTab: (t: Tab) => voi
       {persisted === false && (
         <div className="notice">Cards are saved on this iPad only. Make a backup from the More tab now and then.</div>
       )}
-      <HomeHero
-        onPick={() => push({ kind: "showcase" })}
-        onOpen={(id) => push({ kind: "card", id })}
-        stats={
-          <div className="stats">
-            <div className="stat"><b>{owned.length}</b><span className="muted">cards</span></div>
-            <div className="stat"><b>{players.size}</b><span className="muted">players</span></div>
-            <div className="stat"><b>{containers.length}</b><span className="muted">binders</span></div>
-            <div className="stat"><b>{favorites.length}</b><span className="muted">favorites</span></div>
-          </div>
-        }
-      />
-      <button className="btn block market-btn" onClick={() => push({ kind: "market" })}>🏪 The Market <span className="small muted">card news, shows &amp; trading</span></button>
+      <CardOfTheDay onOpen={(id) => push({ kind: "card", id })} />
+      <div className="venue-signs">
+        <button className="venue-sign-btn wide" onClick={() => push({ kind: "market" })}>
+          <span className="ico">🏪</span><b>The Market</b><small>card news, shows &amp; trading</small>
+        </button>
+        <button className="venue-sign-btn" onClick={() => goTab("binders")}><span className="ico">📒</span><b>Binders</b></button>
+        <button className="venue-sign-btn" onClick={() => goTab("collection")}><span className="ico">🗂️</span><b>Collection</b></button>
+      </div>
       {owned.length === 0 ? (
         <div className="card">
           <h3>Let&apos;s start!</h3>
@@ -155,19 +193,79 @@ function Home({ push, goTab }: { push: (v: View) => void; goTab: (t: Tab) => voi
       ) : (
         <>
           {favorites.length > 0 && (
-            <>
+            <section className="venue-panel">
               <h2>★ Favorites</h2>
-              <div className="gallery" style={{ marginBottom: 20 }}>
+              <div className="gallery">
                 {favorites.slice(0, 6).map((c) => <CardTile key={c.id} card={c} onOpen={() => push({ kind: "card", id: c.id })} />)}
               </div>
-            </>
+            </section>
           )}
-          <h2>Recently added</h2>
-          <div className="gallery">
-            {recent.map((c) => <CardTile key={c.id} card={c} onOpen={() => push({ kind: "card", id: c.id })} />)}
-          </div>
+          <section className="venue-panel">
+            <h2>Recently added</h2>
+            <div className="gallery">
+              {recent.map((c) => <CardTile key={c.id} card={c} onOpen={() => push({ kind: "card", id: c.id })} />)}
+            </div>
+          </section>
         </>
       )}
+    </div>
+  );
+}
+
+/** One card from the collection each day, with fun facts counted from the collection itself. */
+function CardOfTheDay({ onOpen }: { onOpen: (id: string) => void }) {
+  const { owned, identities, containers } = useStore();
+  const [day, setDay] = useState<string | null>(null);
+  useEffect(() => {
+    // Worked out on the device (not the server) so it uses Ryan's local date.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read the local date once on mount
+    setDay(todayKey());
+  }, []);
+  const card = useMemo(() => (day ? pickCardOfTheDay(owned, day) : undefined), [owned, day]);
+  const facts = useMemo(() => (card ? funFacts(card, owned, identities, containers).slice(0, 3) : []), [card, owned, identities, containers]);
+  if (!card) return null;
+  const id = identities.get(card.identityId);
+  return (
+    <section className="cotd">
+      <div className="cotd-label">⭐ Card of the Day</div>
+      <div className="cotd-body">
+        <button className="cotd-card" onClick={() => onOpen(card.id)} aria-label="Open card of the day">
+          <CardImage imageId={card.frontImageId} size="full" alt={cardTitle(id)} />
+        </button>
+        <div className="cotd-info">
+          <b className="cotd-name">{cardTitle(id)}</b>
+          <div className="cotd-sub">{[cardSubtitle(id), id?.team].filter(Boolean).join(" · ")}</div>
+          {facts.length > 0 && (
+            <>
+              <div className="cotd-fact-label">Fun fact{facts.length > 1 ? "s" : ""}</div>
+              <ul className="cotd-facts">
+                {facts.map((f) => <li key={f}>{f}</li>)}
+              </ul>
+            </>
+          )}
+          <button className="hero-btn" onClick={() => onOpen(card.id)}>Open card ›</button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function VenuePicker({ current, onPick }: { current: string; onPick: (id: string) => void }) {
+  return (
+    <div>
+      <p className="muted">Pick your favorite field. Your Home screen turns into that place. You can switch any time.</p>
+      <div className="venue-grid">
+        {VENUES.map((v) => (
+          <button key={v.id} className={`venue-option ${v.id === current ? "on" : ""}`} onClick={() => onPick(v.id)}>
+            <VenueScene venue={v} className="venue-thumb" />
+            <div className="venue-option-meta">
+              <b>{SPORT_ICON[v.sport]} {v.name}{v.id === current ? " ✓" : ""}</b>
+              <span>{v.tagline}</span>
+            </div>
+          </button>
+        ))}
+      </div>
+      <p className="muted small">More fields, rinks and courts can be added later.</p>
     </div>
   );
 }
