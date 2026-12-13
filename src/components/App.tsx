@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { StoreProvider, useStore, type Location } from "@/lib/store";
 import { buildBackup, buildCsv, restoreBackup, saveFile } from "@/lib/export";
-import { SPORTS, type StorageContainer } from "@/lib/types";
+import { CARD_TYPES, SPORTS, SUBGRADE_KEYS, type OwnedCard, type StorageContainer } from "@/lib/types";
 import { CardForm } from "./CardForm";
 import { Market } from "./Market";
 import { CardImage, CardTile, cardSubtitle, cardTitle } from "./ui";
@@ -15,7 +15,8 @@ type View =
   | { kind: "newBinder" }
   | { kind: "card"; id: string }
   | { kind: "market" }
-  | { kind: "edit"; id?: string; preset?: Location };
+  | { kind: "edit"; id?: string; preset?: Location }
+  | { kind: "showcase" };
 
 export default function App() {
   return (
@@ -74,6 +75,9 @@ function Shell() {
   } else if (view.kind === "market") {
     title = "The Market";
     body = <Market />;
+  } else if (view.kind === "showcase") {
+    title = "Pick Top Cards";
+    body = <ShowcasePicker onDone={back} />;
   } else if (view.kind === "edit") {
     title = view.id ? "Edit Card" : "Add a Card";
     body = <CardForm ownedId={view.id} presetLocation={view.preset} onDone={(id) => (view.id ? back() : replace({ kind: "card", id }))} onCancel={back} />;
@@ -120,12 +124,18 @@ function Home({ push, goTab }: { push: (v: View) => void; goTab: (t: Tab) => voi
       {persisted === false && (
         <div className="notice">Cards are saved on this iPad only. Make a backup from the More tab now and then.</div>
       )}
-      <div className="stats">
-        <div className="stat"><b>{owned.length}</b><span className="muted">cards</span></div>
-        <div className="stat"><b>{players.size}</b><span className="muted">players</span></div>
-        <div className="stat"><b>{containers.length}</b><span className="muted">binders</span></div>
-        <div className="stat"><b>{favorites.length}</b><span className="muted">favorites</span></div>
-      </div>
+      <HomeHero
+        onPick={() => push({ kind: "showcase" })}
+        onOpen={(id) => push({ kind: "card", id })}
+        stats={
+          <div className="stats">
+            <div className="stat"><b>{owned.length}</b><span className="muted">cards</span></div>
+            <div className="stat"><b>{players.size}</b><span className="muted">players</span></div>
+            <div className="stat"><b>{containers.length}</b><span className="muted">binders</span></div>
+            <div className="stat"><b>{favorites.length}</b><span className="muted">favorites</span></div>
+          </div>
+        }
+      />
       <button className="btn block market-btn" onClick={() => push({ kind: "market" })}>🏪 The Market <span className="small muted">card news, shows &amp; trading</span></button>
       {owned.length === 0 ? (
         <div className="card">
@@ -152,6 +162,142 @@ function Home({ push, goTab }: { push: (v: View) => void; goTab: (t: Tab) => voi
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+const MAX_TOP = 5;
+type HeroStyle = "fan" | "wall";
+const HERO_STYLE_KEY = "card-catalog:hero-style";
+
+/** The home screen backdrop: a collage made from the cards Ryan picked as his top cards. */
+function HomeHero({ stats, onPick, onOpen }: { stats: React.ReactNode; onPick: () => void; onOpen: (id: string) => void }) {
+  const { showcase, owned, imageUrl } = useStore();
+  const [style, setStyle] = useState<HeroStyle>("fan");
+  useEffect(() => {
+    const saved = localStorage.getItem(HERO_STYLE_KEY);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read saved look once on mount
+    if (saved === "fan" || saved === "wall") setStyle(saved);
+  }, []);
+  const toggleStyle = () => {
+    const next: HeroStyle = style === "fan" ? "wall" : "fan";
+    setStyle(next);
+    localStorage.setItem(HERO_STYLE_KEY, next);
+  };
+
+  const top = showcase.filter((c) => c.frontImageId);
+  const anyPhotos = owned.some((c) => c.frontImageId);
+  if (top.length === 0) {
+    return (
+      <>
+        {stats}
+        {anyPhotos && (
+          <button className="hero-empty" onClick={onPick}>
+            <b>🎨 Make your home screen theme</b>
+            <span>Pick your top cards and their pictures become the background here.</span>
+          </button>
+        )}
+      </>
+    );
+  }
+
+  // Background tiles: repeat the top cards to fill a mosaic.
+  const tiles = Array.from({ length: 18 }, (_, k) => top[k % top.length]);
+  const n = top.length;
+  return (
+    <div className={`home-hero style-${style}`}>
+      <div className="hero-bg" aria-hidden>
+        {tiles.map((c, k) => {
+          const url = imageUrl(c.frontImageId, "thumb");
+          return <div key={k} className="hero-tile" style={url ? { backgroundImage: `url(${url})` } : undefined} />;
+        })}
+      </div>
+      {style === "fan" && (
+        <div className="hero-fan">
+          {top.map((c, k) => {
+            const mid = (n - 1) / 2;
+            const off = k - mid;
+            return (
+              <button
+                key={c.id}
+                className="hero-card"
+                style={{
+                  transform: `translateX(${off * 56}%) translateY(${Math.abs(off) * 6}%) rotate(${off * 8}deg)`,
+                  zIndex: 10 - Math.abs(Math.round(off * 2)),
+                }}
+                onClick={() => onOpen(c.id)}
+                aria-label="Open top card"
+              >
+                <TopCardImage card={c} />
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <div className="hero-stats">{stats}</div>
+      <div className="hero-actions">
+        <button className="hero-btn" onClick={toggleStyle}>{style === "fan" ? "🧱 Wall look" : "🃏 Fan look"}</button>
+        <button className="hero-btn" onClick={onPick}>🎨 Change top cards</button>
+      </div>
+    </div>
+  );
+}
+
+function TopCardImage({ card }: { card: OwnedCard }) {
+  const { identities } = useStore();
+  return <CardImage imageId={card.frontImageId} size="full" alt={cardTitle(identities.get(card.identityId))} />;
+}
+
+function ShowcasePicker({ onDone }: { onDone: () => void }) {
+  const { owned, showcase, setShowcase, identities } = useStore();
+  const [picked, setPicked] = useState<string[]>(() => showcase.filter((c) => c.frontImageId).map((c) => c.id));
+  const [saving, setSaving] = useState(false);
+  const withPhotos = useMemo(
+    () =>
+      owned
+        .filter((c) => c.frontImageId)
+        .sort((a, b) => Number(b.isFavorite) - Number(a.isFavorite) || b.catalogedAt.localeCompare(a.catalogedAt)),
+    [owned],
+  );
+  const toggle = (id: string) =>
+    setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length >= MAX_TOP ? p : [...p, id]));
+  const save = async (ids: string[]) => {
+    setSaving(true);
+    await setShowcase(ids);
+    onDone();
+  };
+  if (withPhotos.length === 0) {
+    return <p className="muted">Add some cards with photos first. Then you can pick your top cards here.</p>;
+  }
+  return (
+    <div>
+      <p className="muted">
+        Tap up to {MAX_TOP} cards. Their pictures make the background on the Home screen. Tap in order: #1 goes in the
+        middle. Favorites are shown first.
+      </p>
+      <div className="row" style={{ marginBottom: 12 }}>
+        <b>{picked.length} of {MAX_TOP} picked</b>
+        <span className="spacer" />
+        <button className="btn" disabled={saving} onClick={() => setPicked([])}>Clear</button>
+        <button className="btn primary" disabled={saving} onClick={() => save(picked)}>{saving ? "Saving…" : "Save"}</button>
+      </div>
+      <div className="gallery">
+        {withPhotos.map((c) => {
+          const rank = picked.indexOf(c.id) + 1;
+          const full = !rank && picked.length >= MAX_TOP;
+          return (
+            <button key={c.id} className={`tile pick-tile ${rank ? "picked" : ""}`} disabled={full} onClick={() => toggle(c.id)}>
+              <div className="img">
+                <CardImage imageId={c.frontImageId} size="thumb" alt={cardTitle(identities.get(c.identityId))} />
+                {rank > 0 && <span className="rank">#{rank}</span>}
+              </div>
+              <div className="meta">
+                <b>{c.isFavorite ? "★ " : ""}{cardTitle(identities.get(c.identityId))}</b>
+              </div>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -366,8 +512,8 @@ function CardDetail({ id, push, back }: { id: string; push: (v: View) => void; b
         <p className="muted" style={{ marginTop: -6 }}>{cardSubtitle(i)}</p>
         <p>
           {card.isFavorite && <span className="pill star">★ Favorite</span>}
-          {i?.isRookie && <span className="pill">Rookie</span>}
-          {i?.isAutograph && <span className="pill">Auto</span>}
+          {CARD_TYPES.filter((t) => i?.[t.key]).map((t) => <span key={t.key} className="pill type" title={t.label}>{t.short}</span>)}
+          {card.isSlabbed && <span className="pill">Slabbed</span>}
           {card.forTrade && <span className="pill">For trade</span>}
           {i?.idSource === "manual" && <span className="pill">Typed in by hand</span>}
         </p>
@@ -389,7 +535,12 @@ function CardDetail({ id, push, back }: { id: string; push: (v: View) => void; b
           <dt>Team</dt><dd>{i?.team || "—"}</dd>
           <dt>Parallel</dt><dd>{i?.parallel || "—"}</dd>
           <dt>Serial #</dt><dd>{card.serialNumber || "—"}</dd>
-          <dt>Grade</dt><dd>{card.gradingCompany || card.grade ? `${card.gradingCompany} ${card.grade}`.trim() : "Raw (not graded)"}</dd>
+          <dt>Grade</dt><dd>{card.gradingCompany || card.grade ? `${card.gradingCompany} ${card.grade}`.trim() : card.isSlabbed ? "Graded" : "Raw (not graded)"}</dd>
+          {card.certNumber && (<><dt>Cert #</dt><dd>{card.certNumber}</dd></>)}
+          {card.subgrades && SUBGRADE_KEYS.some((k) => card.subgrades?.[k]) && (
+            <><dt>Subgrades</dt><dd>{SUBGRADE_KEYS.filter((k) => card.subgrades?.[k]).map((k) => `${k[0].toUpperCase()}${k.slice(1)} ${card.subgrades![k]}`).join(" · ")}</dd></>
+          )}
+          {card.popCount && (<><dt>Pop report</dt><dd>{card.popCount} graded at this level</dd></>)}
           <dt>Copies I own</dt><dd>{copies.length}</dd>
           <dt>Value</dt><dd className="muted">Not tracked yet</dd>
           <dt>Added</dt><dd>{new Date(card.catalogedAt).toLocaleDateString()}</dd>

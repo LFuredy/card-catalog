@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useStore, type IdentityInput, type Location, type OwnedInput } from "@/lib/store";
-import { SPORTS, type Sport } from "@/lib/types";
+import { CARD_TYPES, GRADERS, GRADE_SUGGESTIONS, SPORTS, SUBGRADE_KEYS, type Sport, type Subgrades } from "@/lib/types";
 import { CardImage } from "./ui";
 
 function PhotoPicker({
@@ -70,6 +70,11 @@ export function CardForm({
     parallel: ident?.parallel ?? "",
     isRookie: ident?.isRookie ?? false,
     isAutograph: ident?.isAutograph ?? false,
+    isXrc: ident?.isXrc ?? false,
+    isParallel: ident?.isParallel ?? false,
+    isShortPrint: ident?.isShortPrint ?? false,
+    isRpa: ident?.isRpa ?? false,
+    isInsert: ident?.isInsert ?? false,
   });
   const [owned, setOwned] = useState<OwnedInput>({
     serialNumber: existing?.serialNumber ?? "",
@@ -78,7 +83,14 @@ export function CardForm({
     notes: existing?.notes ?? "",
     isFavorite: existing?.isFavorite ?? false,
     forTrade: existing?.forTrade ?? false,
+    isSlabbed: existing?.isSlabbed ?? !!(existing?.gradingCompany || existing?.grade),
+    certNumber: existing?.certNumber ?? "",
+    subgrades: existing?.subgrades ?? {},
+    popCount: existing?.popCount ?? "",
   });
+  const [showSubgrades, setShowSubgrades] = useState(
+    () => !!existing?.subgrades && Object.values(existing.subgrades).some(Boolean),
+  );
   const initialLoc = presetLocation ?? existing?.location;
   const [containerId, setContainerId] = useState(initialLoc?.containerId ?? "");
   const [page, setPage] = useState(initialLoc?.page ?? 1);
@@ -101,10 +113,14 @@ export function CardForm({
     setSaving(true);
     setErr(null);
     try {
+      // If it's not slabbed, don't keep half-typed grading details around.
+      const ownedToSave: OwnedInput = owned.isSlabbed
+        ? { ...owned, subgrades: cleanSubgrades(owned.subgrades) }
+        : { ...owned, gradingCompany: "", grade: "", certNumber: "", subgrades: undefined, popCount: "" };
       const rec = await store.saveCard({
         ownedId,
         identity,
-        owned,
+        owned: ownedToSave,
         location: container ? { containerId, page, slot } : null,
         front,
         back,
@@ -168,9 +184,23 @@ export function CardForm({
             ))}
           </select>
         </label>
-        <div className="row">
-          <label className="check"><input type="checkbox" checked={identity.isRookie} onChange={(e) => setI("isRookie", e.target.checked)} /> Rookie card</label>
-          <label className="check"><input type="checkbox" checked={identity.isAutograph} onChange={(e) => setI("isAutograph", e.target.checked)} /> Autograph</label>
+        <span className="muted small">What kind of card is it? Tap all that fit (or none).</span>
+        <div className="type-grid">
+          {CARD_TYPES.map((t) => {
+            const on = !!identity[t.key];
+            return (
+              <button
+                key={t.key}
+                type="button"
+                className={`type-btn ${on ? "on" : ""}`}
+                aria-pressed={on}
+                onClick={() => setI(t.key, !on)}
+              >
+                <b>{on ? "✓ " : ""}{t.label}</b>
+                <span>{t.help}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -212,16 +242,81 @@ export function CardForm({
 
       <div className="card">
         <h3>My copy</h3>
-        <div className="grid3">
-          <label className="field"><span>Serial number (like 23/99)</span><input className="input" value={owned.serialNumber} onChange={(e) => setO("serialNumber", e.target.value)} /></label>
-          <label className="field"><span>Graded by (PSA, BGS, SGC)</span><input className="input" value={owned.gradingCompany} onChange={(e) => setO("gradingCompany", e.target.value)} /></label>
-          <label className="field"><span>Grade</span><input className="input" value={owned.grade} onChange={(e) => setO("grade", e.target.value)} /></label>
-        </div>
+        <label className="field"><span>Serial number (like 23/99)</span><input className="input" value={owned.serialNumber} onChange={(e) => setO("serialNumber", e.target.value)} /></label>
         <label className="field"><span>Notes</span><textarea className="input" value={owned.notes} onChange={(e) => setO("notes", e.target.value)} /></label>
         <div className="row">
           <label className="check"><input type="checkbox" checked={owned.isFavorite} onChange={(e) => setO("isFavorite", e.target.checked)} /> ★ Favorite</label>
           <label className="check"><input type="checkbox" checked={owned.forTrade} onChange={(e) => setO("forTrade", e.target.checked)} /> Up for trade</label>
         </div>
+      </div>
+
+      <div className="card">
+        <h3>Grading</h3>
+        <label className="check">
+          <input type="checkbox" checked={!!owned.isSlabbed} onChange={(e) => setO("isSlabbed", e.target.checked)} />
+          It&apos;s graded (sealed in a hard plastic slab)
+        </label>
+        {owned.isSlabbed && (
+          <>
+            <span className="muted small">Who graded it?</span>
+            <div className="row" style={{ margin: "6px 0 12px" }}>
+              {GRADERS.map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  className={`chip ${owned.gradingCompany === g ? "on" : ""}`}
+                  onClick={() => setO("gradingCompany", owned.gradingCompany === g ? "" : g)}
+                >
+                  {g}
+                </button>
+              ))}
+              <input
+                className="input"
+                style={{ width: 140 }}
+                placeholder="Other"
+                value={GRADERS.includes(owned.gradingCompany) ? "" : owned.gradingCompany}
+                onChange={(e) => setO("gradingCompany", e.target.value)}
+              />
+            </div>
+            <div className="grid3">
+              <label className="field">
+                <span>Grade (like Gem Mint 10)</span>
+                <input className="input" list="grade-suggestions" value={owned.grade} onChange={(e) => setO("grade", e.target.value)} />
+                <datalist id="grade-suggestions">
+                  {GRADE_SUGGESTIONS.map((g) => <option key={g} value={g} />)}
+                </datalist>
+              </label>
+              <label className="field">
+                <span>Cert number (on the slab label)</span>
+                <input className="input" inputMode="numeric" value={owned.certNumber ?? ""} onChange={(e) => setO("certNumber", e.target.value)} />
+              </label>
+              <label className="field">
+                <span>Pop report (how many graded this high)</span>
+                <input className="input" inputMode="numeric" value={owned.popCount ?? ""} onChange={(e) => setO("popCount", e.target.value)} />
+              </label>
+            </div>
+            {showSubgrades || owned.gradingCompany === "BGS" ? (
+              <>
+                <span className="muted small">Subgrades (BGS slabs show these 4 scores)</span>
+                <div className="grid4">
+                  {SUBGRADE_KEYS.map((k) => (
+                    <label key={k} className="field">
+                      <span style={{ textTransform: "capitalize" }}>{k}</span>
+                      <input
+                        className="input"
+                        inputMode="decimal"
+                        value={owned.subgrades?.[k] ?? ""}
+                        onChange={(e) => setO("subgrades", { ...owned.subgrades, [k]: e.target.value })}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <button type="button" className="btn" onClick={() => setShowSubgrades(true)}>+ Add subgrades</button>
+            )}
+          </>
+        )}
       </div>
 
       {err && <p className="error">{err}</p>}
@@ -234,4 +329,14 @@ export function CardForm({
       </div>
     </div>
   );
+}
+
+function cleanSubgrades(s?: Subgrades): Subgrades | undefined {
+  if (!s) return undefined;
+  const out: Subgrades = {};
+  for (const k of SUBGRADE_KEYS) {
+    const v = s[k]?.trim();
+    if (v) out[k] = v;
+  }
+  return Object.keys(out).length ? out : undefined;
 }
