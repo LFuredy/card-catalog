@@ -80,7 +80,8 @@ export async function buildCsv(): Promise<Blob> {
   const cons = new Map(containers.map((c) => [c.id, c]));
   const header = [
     "player", "year", "manufacturer", "set", "card_number", "team", "sport", "parallel", "rookie", "autograph",
-    "serial_number", "grading_company", "grade", "binder", "page", "pocket", "favorite", "for_trade", "status",
+    "xrc", "parallel_type", "short_print", "rpa", "insert",
+    "serial_number", "slabbed", "grading_company", "grade", "cert_number", "subgrades", "pop_count", "binder", "page", "pocket", "favorite", "for_trade", "status",
     "notes", "cataloged_at", "owned_card_id", "card_identity_id",
   ];
   const rows = owned.map((o) => {
@@ -88,7 +89,10 @@ export async function buildCsv(): Promise<Blob> {
     const c = o.location ? cons.get(o.location.containerId) : undefined;
     return [
       i?.playerName, i?.year, i?.manufacturer, i?.setName, i?.cardNumber, i?.team, i?.sport, i?.parallel,
-      i?.isRookie ? "yes" : "", i?.isAutograph ? "yes" : "", o.serialNumber, o.gradingCompany, o.grade,
+      i?.isRookie ? "yes" : "", i?.isAutograph ? "yes" : "",
+      i?.isXrc ? "yes" : "", i?.isParallel ? "yes" : "", i?.isShortPrint ? "yes" : "", i?.isRpa ? "yes" : "", i?.isInsert ? "yes" : "",
+      o.serialNumber, o.isSlabbed ? "yes" : "", o.gradingCompany, o.grade, o.certNumber,
+      o.subgrades ? Object.entries(o.subgrades).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join("; ") : "", o.popCount,
       c?.name, o.location?.page, o.location?.slot, o.isFavorite ? "yes" : "", o.forTrade ? "yes" : "", o.status,
       o.notes, o.catalogedAt, o.id, o.identityId,
     ].map(csvCell).join(",");

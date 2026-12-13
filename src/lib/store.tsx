@@ -9,7 +9,8 @@ export type IdentityInput = Omit<CardIdentity, "id" | "createdAt" | "idSource">;
 export type OwnedInput = Pick<
   OwnedCard,
   "serialNumber" | "gradingCompany" | "grade" | "notes" | "isFavorite" | "forTrade"
->;
+> &
+  Partial<Pick<OwnedCard, "isSlabbed" | "certNumber" | "subgrades" | "popCount">>;
 export type Location = { containerId: string; page: number; slot: number };
 
 interface StoreValue {
@@ -35,6 +36,9 @@ interface StoreValue {
   copiesOf: (identityId: string) => OwnedCard[];
   imageUrl: (imageId: string | undefined, size: "thumb" | "full") => string | undefined;
   reload: () => Promise<void>;
+  /** Top cards for the home screen backdrop, in order. */
+  showcase: OwnedCard[];
+  setShowcase: (ownedIds: string[]) => Promise<void>;
 }
 
 const Ctx = createContext<StoreValue | null>(null);
@@ -160,7 +164,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       ident = { ...oldIdent, ...identity };
     }
     if (!ident) ident = { ...identity, id: newId(), idSource: "manual", createdAt: now() };
-    else ident = { ...ident, team: identity.team || ident.team, isRookie: identity.isRookie, isAutograph: identity.isAutograph };
+    else
+      ident = {
+        ...ident,
+        team: identity.team || ident.team,
+        isRookie: identity.isRookie,
+        isAutograph: identity.isAutograph,
+        isXrc: identity.isXrc,
+        isParallel: identity.isParallel,
+        isShortPrint: identity.isShortPrint,
+        isRpa: identity.isRpa,
+        isInsert: identity.isInsert,
+      };
 
     const images: StoredImage[] = [];
     let frontImageId = existing?.frontImageId;
@@ -183,6 +198,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       frontImageId,
       backImageId,
       ...o,
+      showcaseRank: existing?.showcaseRank,
       status: "owned",
       location: newLoc,
       catalogedAt: existing?.catalogedAt ?? t,
@@ -217,6 +233,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setAllOwned((all) => all.map((x) => (x.id === ownedId ? rec : x)));
   };
 
+  const showcase = useMemo(
+    () => owned.filter((o) => o.showcaseRank).sort((a, b) => (a.showcaseRank ?? 0) - (b.showcaseRank ?? 0)),
+    [owned],
+  );
+
+  const setShowcase: StoreValue["setShowcase"] = async (ids) => {
+    const changed: OwnedCard[] = [];
+    for (const o of allOwned) {
+      const idx = ids.indexOf(o.id);
+      const rank = idx >= 0 ? idx + 1 : undefined;
+      if (rank !== o.showcaseRank) changed.push({ ...o, showcaseRank: rank });
+    }
+    if (changed.length === 0) return;
+    await putMany({ owned: changed });
+    const byId = new Map(changed.map((c) => [c.id, c]));
+    setAllOwned((all) => all.map((x) => byId.get(x.id) ?? x));
+  };
+
   const value: StoreValue = {
     ready,
     error,
@@ -233,6 +267,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     copiesOf,
     imageUrl,
     reload,
+    showcase,
+    setShowcase,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
