@@ -8,6 +8,7 @@ import { CardForm } from "./CardForm";
 import { binderTheme, binderThemeStyle } from "@/lib/binderTheme";
 import { Market } from "./Market";
 import { VenueScene } from "./VenueScene";
+import { DreamLineup } from "./DreamLineup";
 import { DEFAULT_VENUE_ID, SPORT_ICON, VENUES, VENUE_KEY, venueById, venueStyle, type Venue } from "@/lib/venues";
 import { funFacts, pickCardOfTheDay, todayKey } from "@/lib/cardOfTheDay";
 import { CardImage, CardTile, cardSubtitle, cardTitle } from "./ui";
@@ -21,7 +22,8 @@ type View =
   | { kind: "market" }
   | { kind: "edit"; id?: string; preset?: Location }
   | { kind: "showcase" }
-  | { kind: "venues" };
+  | { kind: "venues" }
+  | { kind: "lineup" };
 
 export default function App() {
   return (
@@ -94,6 +96,9 @@ function Shell() {
   } else if (view.kind === "showcase") {
     title = "Pick Top Cards";
     body = <ShowcasePicker onDone={back} />;
+  } else if (view.kind === "lineup") {
+    title = "Dream Team";
+    body = <DreamLineup startSport={venue.sport} onOpen={(id) => push({ kind: "card", id })} />;
   } else if (view.kind === "venues") {
     title = "Pick Your Field";
     body = <VenuePicker current={venue.id} onPick={(id) => { pickVenue(id); back(); }} />;
@@ -177,6 +182,9 @@ function Home({ push, goTab, venue }: { push: (v: View) => void; goTab: (t: Tab)
       <div className="venue-signs">
         <button className="venue-sign-btn wide" onClick={() => push({ kind: "market" })}>
           <span className="ico">🏪</span><b>The Market</b><small>card news, shows &amp; trading</small>
+        </button>
+        <button className="venue-sign-btn wide" onClick={() => push({ kind: "lineup" })}>
+          <span className="ico">⭐</span><b>Dream Team</b><small>put your cards in their positions</small>
         </button>
         <button className="venue-sign-btn" onClick={() => goTab("binders")}><span className="ico">📒</span><b>Binders</b></button>
         <button className="venue-sign-btn" onClick={() => goTab("collection")}><span className="ico">🗂️</span><b>Collection</b></button>
