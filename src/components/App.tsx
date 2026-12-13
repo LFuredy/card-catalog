@@ -5,6 +5,7 @@ import { StoreProvider, useStore, type Location } from "@/lib/store";
 import { buildBackup, buildCsv, restoreBackup, saveFile } from "@/lib/export";
 import { CARD_TYPES, SPORTS, SUBGRADE_KEYS, type OwnedCard, type StorageContainer } from "@/lib/types";
 import { CardForm } from "./CardForm";
+import { binderTheme, binderThemeStyle } from "@/lib/binderTheme";
 import { Market } from "./Market";
 import { CardImage, CardTile, cardSubtitle, cardTitle } from "./ui";
 
@@ -83,8 +84,13 @@ function Shell() {
     body = <CardForm ownedId={view.id} presetLocation={view.preset} onDone={(id) => (view.id ? back() : replace({ kind: "card", id }))} onCancel={back} />;
   }
 
+  // Inside a binder (and anything opened from it), the app takes on that binder's color.
+  const binderView = [...stack].reverse().find((v) => v.kind === "binder") as { id: string } | undefined;
+  const themeBinder = binderView && store.containers.find((c) => c.id === binderView.id);
+  const theme = themeBinder ? binderTheme(themeBinder) : undefined;
+
   return (
-    <div className="app">
+    <div className={`app ${theme ? "binder-themed" : ""}`} style={theme ? binderThemeStyle(theme) : undefined}>
       <header className="topbar">
         {stack.length > 1 && <button onClick={back} aria-label="Back">‹ Back</button>}
         <h1>{title}</h1>
@@ -454,6 +460,7 @@ function NewBinder({ onDone, onCancel }: { onDone: (c: StorageContainer) => void
 
 function BinderView({ container, page, setPage, push }: { container: StorageContainer; page: number; setPage: (p: number) => void; push: (v: View) => void }) {
   const { cardAt, identities, updateContainer } = useStore();
+  const [pickColor, setPickColor] = useState(false);
   const cols = container.pocketsPerPage === 4 ? 2 : container.pocketsPerPage === 9 ? 3 : container.pocketsPerPage === 12 ? 3 : 3;
   return (
     <div>
@@ -482,7 +489,20 @@ function BinderView({ container, page, setPage, push }: { container: StorageCont
       <p className="muted small" style={{ textAlign: "center" }}>Tap an empty pocket to add a card there.</p>
       <div className="row" style={{ justifyContent: "center" }}>
         <button className="btn" onClick={() => updateContainer({ ...container, pageCount: container.pageCount + 1 })}>+ Add a page</button>
+        <button className="btn" onClick={() => setPickColor(!pickColor)}>🎨 Binder color</button>
       </div>
+      {pickColor && (
+        <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>
+          {COLORS.map((c) => (
+            <button
+              key={c}
+              aria-label={c}
+              onClick={() => updateContainer({ ...container, color: c })}
+              style={{ width: 44, height: 44, borderRadius: 10, background: c, border: container.color === c ? "4px solid var(--color-accent)" : "2px solid var(--color-border)" }}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
