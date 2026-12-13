@@ -5,6 +5,7 @@ import { StoreProvider, useStore, type Location } from "@/lib/store";
 import { buildBackup, buildCsv, restoreBackup, saveFile } from "@/lib/export";
 import { SPORTS, type StorageContainer } from "@/lib/types";
 import { CardForm } from "./CardForm";
+import { Market } from "./Market";
 import { CardImage, CardTile, cardSubtitle, cardTitle } from "./ui";
 
 type Tab = "home" | "collection" | "add" | "binders" | "more";
@@ -13,6 +14,7 @@ type View =
   | { kind: "binder"; id: string; page: number }
   | { kind: "newBinder" }
   | { kind: "card"; id: string }
+  | { kind: "market" }
   | { kind: "edit"; id?: string; preset?: Location };
 
 export default function App() {
@@ -69,6 +71,9 @@ function Shell() {
   } else if (view.kind === "card") {
     title = "Card";
     body = <CardDetail id={view.id} push={push} back={back} />;
+  } else if (view.kind === "market") {
+    title = "The Market";
+    body = <Market />;
   } else if (view.kind === "edit") {
     title = view.id ? "Edit Card" : "Add a Card";
     body = <CardForm ownedId={view.id} presetLocation={view.preset} onDone={(id) => (view.id ? back() : replace({ kind: "card", id }))} onCancel={back} />;
@@ -121,6 +126,7 @@ function Home({ push, goTab }: { push: (v: View) => void; goTab: (t: Tab) => voi
         <div className="stat"><b>{containers.length}</b><span className="muted">binders</span></div>
         <div className="stat"><b>{favorites.length}</b><span className="muted">favorites</span></div>
       </div>
+      <button className="btn block market-btn" onClick={() => push({ kind: "market" })}>🏪 The Market <span className="small muted">card news, shows &amp; trading</span></button>
       {owned.length === 0 ? (
         <div className="card">
           <h3>Let&apos;s start!</h3>
