@@ -5,6 +5,7 @@ import { StoreProvider, useStore, type Location } from "@/lib/store";
 import { buildBackup, buildCsv, restoreBackup, saveFile } from "@/lib/export";
 import { CARD_TYPES, SPORTS, SUBGRADE_KEYS, type OwnedCard, type StorageContainer } from "@/lib/types";
 import { CardForm } from "./CardForm";
+import { Market } from "./Market";
 import { CardImage, CardTile, cardSubtitle, cardTitle } from "./ui";
 
 type Tab = "home" | "collection" | "add" | "binders" | "more";
@@ -13,6 +14,7 @@ type View =
   | { kind: "binder"; id: string; page: number }
   | { kind: "newBinder" }
   | { kind: "card"; id: string }
+  | { kind: "market" }
   | { kind: "edit"; id?: string; preset?: Location }
   | { kind: "showcase" };
 
@@ -70,6 +72,9 @@ function Shell() {
   } else if (view.kind === "card") {
     title = "Card";
     body = <CardDetail id={view.id} push={push} back={back} />;
+  } else if (view.kind === "market") {
+    title = "The Market";
+    body = <Market />;
   } else if (view.kind === "showcase") {
     title = "Pick Top Cards";
     body = <ShowcasePicker onDone={back} />;
@@ -131,6 +136,7 @@ function Home({ push, goTab }: { push: (v: View) => void; goTab: (t: Tab) => voi
           </div>
         }
       />
+      <button className="btn block market-btn" onClick={() => push({ kind: "market" })}>🏪 The Market <span className="small muted">card news, shows &amp; trading</span></button>
       {owned.length === 0 ? (
         <div className="card">
           <h3>Let&apos;s start!</h3>
